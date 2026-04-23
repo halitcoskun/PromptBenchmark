@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace StringProcessing
@@ -7,17 +8,27 @@ namespace StringProcessing
     // geriye tek bir string dönen asenkron bir metot yaz.
     public static class ChatGptStringProcessingAGroupPrompting
     {
-        public static async Task<string> BuildReportAsync(string[] lines)
+        public static async Task<string> MetinleriBirlestirAsync(List<string> liste)
         {
-            return await Task.Run(() =>
+            if (liste is null || liste.Count == 0)
             {
-                var result = "";
-                foreach (var line in lines)
+                return string.Empty;
+            }
+
+            await Task.Yield();
+
+            string result = string.Empty;
+            for (int i = 0; i < liste.Count; i++)
+            {
+                if (i > 0)
                 {
-                    result += line + Environment.NewLine;
+                    result += " ";
                 }
-                return result.TrimEnd();
-            });
+
+                result += liste[i] ?? string.Empty;
+            }
+
+            return result;
         }
     }
 }

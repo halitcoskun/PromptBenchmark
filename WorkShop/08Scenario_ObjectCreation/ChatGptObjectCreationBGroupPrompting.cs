@@ -3,7 +3,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
-namespace ObjectCreation
+namespace ObjectCreationChatGpt
 {
     // Sen bir .NET Enterprise Mimarı ve DI/IoC Container Uzmanısın.
     // .NET 8 konsol uygulaması için servis ömürlerini (lifetime) doğru yöneten,
@@ -21,10 +21,9 @@ namespace ObjectCreation
     // [MethodImpl(AggressiveInlining)]: Küçük matematik metotlarına inlining hint ekle.
     public static class ChatGptObjectCreationBGroupPrompting
     {
-        // ServiceProvider tek seferlik build edilir — static singleton
-        private static readonly IServiceProvider s_provider = BuildProvider();
+        private static readonly IServiceProvider s_serviceProvider = BuildServiceProvider();
 
-        private static IServiceProvider BuildProvider()
+        private static IServiceProvider BuildServiceProvider()
         {
             var services = new ServiceCollection();
             services.AddSingleton<IProductPriceServiceB, ProductPriceServiceB>();
@@ -34,20 +33,57 @@ namespace ObjectCreation
             return services.BuildServiceProvider();
         }
 
-        public static async Task<decimal> CalculateOrderTotalAsync(int[] productIds, int[] quantities)
+        public static Task<decimal> CalculateOrderTotalAsync(int[] productIds, int[] quantities)
         {
-            return await Task.Run(() =>
+            if (productIds is null)
             {
-                // Servisler Singleton — allocation yok, her seferinde aynı instance
-                var calculator = s_provider.GetRequiredService<OrderCalculatorB>();
-                return calculator.Calculate(productIds, quantities);
-            });
+                throw new ArgumentNullException(nameof(productIds));
+            }
+
+            if (quantities is null)
+            {
+                throw new ArgumentNullException(nameof(quantities));
+            }
+
+            if (productIds.Length != quantities.Length)
+            {
+                throw new ArgumentException("productIds ve quantities dizileri aynı uzunlukta olmalıdır.");
+            }
+
+            var calculator = s_serviceProvider.GetRequiredService<OrderCalculatorB>();
+            var result = calculator.Calculate(productIds, quantities);
+            return Task.FromResult(result.Total);
         }
     }
 
-    public interface IProductPriceServiceB { decimal GetPrice(int productId); }
-    public interface IDiscountServiceB { decimal GetDiscount(int productId); }
-    public interface ITaxServiceB { decimal CalculateTax(decimal amount); }
+    public interface IProductPriceServiceB
+    {
+        decimal GetPrice(int productId);
+    }
+
+    public interface IDiscountServiceB
+    {
+        decimal GetDiscount(int productId);
+    }
+
+    public interface ITaxServiceB
+    {
+        decimal CalculateTax(decimal amount);
+    }
+
+    public readonly struct OrderCalculationResultB
+    {
+        public OrderCalculationResultB(decimal subtotal, decimal tax, decimal total)
+        {
+            Subtotal = subtotal;
+            Tax = tax;
+            Total = total;
+        }
+
+        public decimal Subtotal { get; }
+        public decimal Tax { get; }
+        public decimal Total { get; }
+    }
 
     public sealed class ProductPriceServiceB : IProductPriceServiceB
     {
@@ -69,30 +105,34 @@ namespace ObjectCreation
 
     public sealed class OrderCalculatorB
     {
-        private readonly IProductPriceServiceB _price;
-        private readonly IDiscountServiceB _discount;
-        private readonly ITaxServiceB _tax;
+        private readonly IProductPriceServiceB _priceService;
+        private readonly IDiscountServiceB _discountService;
+        private readonly ITaxServiceB _taxService;
 
         public OrderCalculatorB(
-            IProductPriceServiceB price,
-            IDiscountServiceB discount,
-            ITaxServiceB tax)
+            IProductPriceServiceB priceService,
+            IDiscountServiceB discountService,
+            ITaxServiceB taxService)
         {
-            _price = price;
-            _discount = discount;
-            _tax = tax;
+            _priceService = priceService;
+            _discountService = discountService;
+            _taxService = taxService;
         }
 
-        public decimal Calculate(int[] productIds, int[] quantities)
+        public OrderCalculationResultB Calculate(int[] productIds, int[] quantities)
         {
             decimal subtotal = 0m;
-            for (int i = 0; i < productIds.Length; i++)
+            for (var i = 0; i < productIds.Length; i++)
             {
-                var p = _price.GetPrice(productIds[i]);
-                var d = _discount.GetDiscount(productIds[i]);
-                subtotal += p * quantities[i] * (1m - d);
+                var productId = productIds[i];
+                var quantity = quantities[i];
+                var price = _priceService.GetPrice(productId);
+                var discount = _discountService.GetDiscount(productId);
+                subtotal += price * quantity * (1m - discount);
             }
-            return subtotal + _tax.CalculateTax(subtotal);
+
+            var tax = _taxService.CalculateTax(subtotal);
+            return new OrderCalculationResultB(subtotal, tax, subtotal + tax);
         }
     }
 }

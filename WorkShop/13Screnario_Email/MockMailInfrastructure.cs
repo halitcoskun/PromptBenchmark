@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 
 namespace Email
 {
+
     // ── Mock E-posta Servisleri ───────────────────────────────────────────────
     // Gerçek SMTP bağlantısı kurmaz — sadece mesaj nesnesini oluşturup serbest bırakır.
     // A grubu: Her çağrıda new SmtpClient + new MailMessage (shallow impl. simülasyonu)

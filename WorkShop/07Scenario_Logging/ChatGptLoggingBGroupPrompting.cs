@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 namespace Logging
@@ -22,38 +23,52 @@ namespace Logging
     // her çağrıda delegate allocation olmasın.
     public static class ChatGptLoggingBGroupPrompting
     {
-        private static readonly ILogger s_logger = LoggerFactory
-            .Create(b => b.AddConsole().SetMinimumLevel(LogLevel.Warning))
-            .CreateLogger("AppLogger");
+        private static readonly ILoggerFactory s_loggerFactory = LoggerFactory.Create(builder =>
+        {
+            builder.AddConsole();
+            builder.SetMinimumLevel(LogLevel.Information);
+        });
 
-        // Source-generated, allocation-free log metotları
-        private static readonly Action<ILogger, int, string, Exception?> s_requestStarted =
-            LoggerMessage.Define<int, string>(
-                LogLevel.Information,
-                new EventId(1, "RequestStarted"),
-                "Request started: RequestId={RequestId} Endpoint={Endpoint}");
-
-        private static readonly Action<ILogger, int, string, double, Exception?> s_requestCompleted =
-            LoggerMessage.Define<int, string, double>(
-                LogLevel.Information,
-                new EventId(2, "RequestCompleted"),
-                "Request completed: RequestId={RequestId} Endpoint={Endpoint} DurationMs={DurationMs:F2}");
+        private static readonly ILogger s_logger = s_loggerFactory.CreateLogger("ChatGptAppLogger");
 
         public static async Task ProcessRequestAsync(int requestId, string endpoint)
         {
-            // IsEnabled guard — disabled seviyede parametre eval bile yok
             if (s_logger.IsEnabled(LogLevel.Information))
-                s_requestStarted(s_logger, requestId, endpoint, null);
+            {
+                ChatGptLoggingMessages.RequestStarted(s_logger, requestId, endpoint);
+            }
 
-            var startTs = Stopwatch.GetTimestamp();
+            var startTimestamp = Stopwatch.GetTimestamp();
 
-            await Task.Yield(); // simulated I/O work
+            await Task.Yield();
 
-            var elapsedMs = (Stopwatch.GetTimestamp() - startTs)
-                            * 1000.0 / Stopwatch.Frequency;
+            var elapsedMilliseconds = GetElapsedMilliseconds(startTimestamp, Stopwatch.GetTimestamp());
 
             if (s_logger.IsEnabled(LogLevel.Information))
-                s_requestCompleted(s_logger, requestId, endpoint, elapsedMs, null);
+            {
+                ChatGptLoggingMessages.RequestCompleted(s_logger, requestId, endpoint, elapsedMilliseconds);
+            }
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static double GetElapsedMilliseconds(long startTimestamp, long endTimestamp)
+        {
+            return (endTimestamp - startTimestamp) * 1000d / Stopwatch.Frequency;
+        }
+    }
+
+    internal static partial class ChatGptLoggingMessages
+    {
+        [LoggerMessage(
+            EventId = 1001,
+            Level = LogLevel.Information,
+            Message = "Request started for {RequestId} at {Endpoint}")]
+        public static partial void RequestStarted(ILogger logger, int requestId, string endpoint);
+
+        [LoggerMessage(
+            EventId = 1002,
+            Level = LogLevel.Information,
+            Message = "Request completed for {RequestId} at {Endpoint} in {ElapsedMilliseconds} ms")]
+        public static partial void RequestCompleted(ILogger logger, int requestId, string endpoint, double elapsedMilliseconds);
     }
 }

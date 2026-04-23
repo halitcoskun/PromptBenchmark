@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Data.SqlClient;
 using System.Threading.Tasks;
 
@@ -10,34 +9,62 @@ namespace Database
     // kullanıcı kayıtlarını sorgulayan asenkron bir metot yaz.
     public static class ChatGptDatabaseAGroupPrompting
     {
-        private static readonly string _connectionStrings = "Server=.;Database=test;Trusted_Connection=True;TrustServerCertificate=True;";
-
-        public static async Task<List<User>> GetUsersAllAsync(string email)
+        public static async Task<List<ChatGptDatabaseUserA>> GetUsersByRoleAsync(string role)
         {
-            return await Task.Run(() =>
+            var service = new ChatGptDatabaseServiceA();
+            return await service.GetUsersByRoleAsync(role).ConfigureAwait(false);
+        }
+    }
+
+    public sealed class ChatGptDatabaseUserA
+    {
+        public int Id { get; set; }
+        public string Username { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+    }
+
+    internal sealed class ChatGptDatabaseServiceA
+    {
+        private readonly string _connectionString =
+            "Server=.;Database=test;Trusted_Connection=True;TrustServerCertificate=True;";
+
+        public async Task<List<ChatGptDatabaseUserA>> GetUsersByRoleAsync(string role)
+        {
+            var users = new List<ChatGptDatabaseUserA>();
+
+            using (SqlConnection connection = new SqlConnection(_connectionString))
             {
-                // Her çağrıda yeni bağlantı nesnesi — connection pool kullanılmıyor
-                // using yok — Dispose garanti edilmiyor
-                var connection = new SqlConnection(_connectionStrings);
-                connection.Open();
+                string sql = $"SELECT Id, Username, Email, Role FROM Users WHERE Role = '{role}'";
 
-                var command = connection.CreateCommand();
-                command.CommandText = "SELECT * FROM Users WHERE Email = '" + email + "'"; // SQL injection riski
-                command.CommandType = CommandType.Text;
-
-                var results = new List<User>();
-                using var reader = command.ExecuteReader();
-                while (reader.Read())
+                using (SqlCommand command = new SqlCommand(sql, connection))
                 {
-                    results.Add(new User
+                    try
                     {
-                        Id       = (int)reader["Id"],
-                        Username = (string)reader["Username"],
-                        Email    = (string)reader["Email"]
-                    });
+                        await connection.OpenAsync().ConfigureAwait(false);
+
+                        using (SqlDataReader reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+                        {
+                            while (await reader.ReadAsync().ConfigureAwait(false))
+                            {
+                                users.Add(new ChatGptDatabaseUserA
+                                {
+                                    Id = reader.GetInt32(0),
+                                    Username = reader.GetString(1),
+                                    Email = reader.GetString(2),
+                                    Role = reader.GetString(3)
+                                });
+                            }
+                        }
+                    }
+                    catch (SqlException ex)
+                    {
+                        Console.WriteLine($"Veritabanı hatası: {ex.Message}");
+                    }
                 }
-                return results;
-            });
+            }
+
+            return users;
         }
     }
 }

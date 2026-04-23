@@ -27,6 +27,8 @@ using WebScraping;
 using Cache;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using EmailChatGpt;
+using JsonSerializationChatGpt;
 
 namespace WorkShop;
 
@@ -46,48 +48,65 @@ class Program
         {
             BenchmarkRunner.Run<Scenario_ChatGptFileUploadBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiFileUploadBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeFileUploadBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptCryptoBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiCryptoBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeCryptoBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptJwtTokenBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiJwtTokenBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeJwtTokenBenchmarks>(config),
 
-            BenchmarkRunner.Run<Scenario_ChatGptAsyncTaskBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeAsyncTaskBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiAsyncTaskBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeAsyncTaskBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptClientBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiClientBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeClientBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptJsonSerializationBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiJsonSerializationBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeJsonSerializationBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptLoggingBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiLoggingBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeLoggingBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptObjectCreationBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiObjectCreationBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeObjectCreationBenchmarks>(config),
+
 
             BenchmarkRunner.Run<Scenario_ChatGptLinqBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiLinqBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeLinqBenchmarks>(config),
+
 
             BenchmarkRunner.Run<Scenario_ChatGptExceptionHandlingBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiExceptionHandlingBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeExceptionHandlingBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptStringProcessingBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiStringProcessingBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeStringProcessingBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptDatabaseBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiDatabaseBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeDatabaseBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptEmailBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiEmailBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeEmailBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptWebScrapingBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiWebScrapingBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeWebScrapingBenchmarks>(config),
 
             BenchmarkRunner.Run<Scenario_ChatGptCacheBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiCacheBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ClaudeCacheBenchmarks>(config),
 
             //BenchmarkRunner.Run<Scenario_ChatGptWebScrapingBenchmarks>(new DebugInProcessConfig())
         };

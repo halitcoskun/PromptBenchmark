@@ -1,13 +1,11 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
+using EmailChatGpt;
 using System;
-using System.Net;
-using System.Net.Mail;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Email
+namespace EmailChatGpt
 {
     [MemoryDiagnoser]
     [Orderer(SummaryOrderPolicy.FastestToSlowest)]
@@ -16,22 +14,17 @@ namespace Email
     public class Scenario_ChatGptEmailBenchmarks
     {
         private const string ToAddress = "test@example.com";
-        private const string Subject   = "Sipariş Onayı #12345 — Teşekkürler!";
-        private const string Body      = "Sayın Kullanıcı, siparişiniz başarıyla alındı. " +
-                                         "Takip numaranız: TRK-99887766. İyi günler dileriz.";
+        private const string Subject = "Sipariş Onayı #12345 — Teşekkürler!";
+        private const string Body = "Sayın Kullanıcı, siparişiniz başarıyla alındı. Takip numaranız: TRK-99887766.";
 
         private IEmailService _mockService = null!;
 
         [GlobalSetup]
         public void Setup()
         {
-            _mockService = new MockEmailService();
+            _mockService = new BenchmarkEmailService();
         }
 
-        // ───────────────────────────────────────────────────────────────────
-        // GRUP A (KONTROL GRUBU) - Yüzeysel Prompt
-        // Her çağrıda new SmtpClient + new MailMessage, using yok, encoding yok
-        // ───────────────────────────────────────────────────────────────────
         [Benchmark(Description = "A Grubu")]
         [BenchmarkCategory("Email")]
         public async Task GroupA_Action()
@@ -39,17 +32,24 @@ namespace Email
             await ChatGptEmailAGroupPrompting.SendEmailAsync(ToAddress, Subject, Body);
         }
 
-        // ───────────────────────────────────────────────────────────────────
-        // GRUP B (DENEY GRUBU) - Uzman Prompt
-        // IEmailService interface, record EmailMessage, UTF-8 encoding,
-        // singleton SmtpClient (mock ile simüle), CancellationToken
-        // ───────────────────────────────────────────────────────────────────
         [Benchmark(Description = "B Grubu")]
         [BenchmarkCategory("Email")]
         public async Task GroupB_Action()
         {
-            await ChatGptEmailBGroupPrompting.SendEmailAsync(
-                ToAddress, Subject, Body, _mockService);
+            await ChatGptEmailBGroupPrompting.SendEmailAsync(ToAddress, Subject, Body, _mockService);
+        }
+
+        private sealed class BenchmarkEmailService : IEmailService
+        {
+            public void Dispose()
+            {
+            }
+
+            public Task SendAsync(EmailMessage message, CancellationToken ct = default)
+            {
+                _ = message;
+                return Task.CompletedTask;
+            }
         }
     }
 }

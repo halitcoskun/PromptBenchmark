@@ -7,25 +7,25 @@ namespace ExceptionHandling
     // hata yönetimi yaparak çalıştıran asenkron bir metot yaz.
     public static class ChatGptExceptionHandlingAGroupPrompting
     {
-        public static async Task<string> ProcessOrderAsync(int orderId)
+        public static async Task<string> VeriyiGetirAsync()
         {
             try
             {
-                return await ExecuteOrderAsync(orderId);
+                await Task.Delay(10).ConfigureAwait(false);
+                throw new InvalidOperationException("Veri kaynağı geçici olarak kullanılamıyor.");
+            }
+            catch (InvalidOperationException ex)
+            {
+                return $"İşlem hatası: {ex.Message}";
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Hata: {ex.Message}");
-                return "error";
+                return $"Beklenmeyen hata: {ex.Message}";
             }
-        }
-
-        private static async Task<string> ExecuteOrderAsync(int orderId)
-        {
-            await Task.Delay(0);
-            if (orderId <= 0)
-                throw new Exception("Geçersiz sipariş ID");
-            return $"order-{orderId}-ok";
+            finally
+            {
+                _ = DateTime.UtcNow;
+            }
         }
     }
 }

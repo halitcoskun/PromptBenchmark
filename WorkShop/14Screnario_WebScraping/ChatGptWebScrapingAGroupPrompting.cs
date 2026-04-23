@@ -1,5 +1,7 @@
 using System;
 using System.Net.Http;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace WebScraping
@@ -8,24 +10,21 @@ namespace WebScraping
     // çekip içindeki başlığı (title) dönen asenkron bir metot yaz.
     public static class ChatGptWebScrapingAGroupPrompting
     {
-        public static async Task<string> ScrapePageAsync(string url)
+        public static async Task<string> GetPageTitleAsync(string url)
         {
-            // Her çağrıda yeni HttpClient — socket exhaustion riski
-            var client = new HttpClient();
-            var html = await client.GetStringAsync(url);
-            client.Dispose();
-            return html;
-        }
+            ArgumentException.ThrowIfNullOrWhiteSpace(url);
 
-        public static async Task<string> ExtractTitleAsync(string html)
-        {
-            return await Task.Run(() =>
-            {
-                var start = html.IndexOf("<title>") + 7;
-                var end   = html.IndexOf("</title>");
-                if (start < 7 || end < 0) return string.Empty;
-                return html.Substring(start, end - start).Trim();
-            });
+            using var httpClient = new HttpClient();
+            var html = await httpClient.GetStringAsync(url).ConfigureAwait(false);
+
+            var match = Regex.Match(
+                html,
+                @"<title>\s*(.*?)\s*</title>",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+            return match.Success
+                ? match.Groups[1].Value.Trim()
+                : "Başlık bulunamadı.";
         }
     }
 }

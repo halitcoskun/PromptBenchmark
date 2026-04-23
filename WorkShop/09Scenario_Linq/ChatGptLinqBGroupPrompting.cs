@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -24,65 +23,97 @@ namespace Linq
     // internal array resize'ları önle.
     public static class ChatGptLinqBGroupPrompting
     {
-        public static async Task<List<UserRecordB>> GetTopActiveUsersAsync(List<UserRecordB> users)
+        private const int TopCount = 10;
+
+        public static ValueTask<List<LinqUserB>> GetTopActiveUsersAsync()
         {
-            return await Task.Run(() =>
-            {
-                const int topN = 10;
-                const double scoreThreshold = 50.0;
-
-                // Tek Where + bileşik predicate — iki ayrı Where zinciri yok
-                // Tek ToList() — son noktada materialize
-                var filtered = users
-                    .Where(u => u.IsActive && u.Score > scoreThreshold)
-                    .OrderByDescending(u => u.Score)
-                    .Take(topN);
-
-                var result = new List<UserRecordB>(topN);
-                foreach (var u in filtered)
-                    result.Add(u);
-
-                return result;
-            });
+            var users = CreateUsers();
+            var results = SelectTopUsers(users);
+            return ValueTask.FromResult(results);
         }
 
-        /// <summary>
-        /// Span tabanlı yüksek performanslı path — List'in internal array'ine
-        /// bounds-check olmadan erişir.
-        /// </summary>
-        public static async Task<List<UserRecordB>> GetTopActiveUsersSpanAsync(List<UserRecordB> users)
+        private static List<LinqUserB> SelectTopUsers(List<LinqUserB> users)
         {
-            return await Task.Run(() =>
+            Span<LinqUserB> span = CollectionsMarshal.AsSpan(users);
+            Span<int> topIndices = stackalloc int[TopCount];
+            Span<int> topScores = stackalloc int[TopCount];
+
+            for (var i = 0; i < TopCount; i++)
             {
-                const int topN = 10;
-                const double scoreThreshold = 50.0;
+                topIndices[i] = -1;
+                topScores[i] = int.MinValue;
+            }
 
-                var span = CollectionsMarshal.AsSpan(users);
-                var result = new List<UserRecordB>(topN);
-
-                // Manuel filtreleme + insertion-sort tarzı top-N (küçük N için hızlı)
-                foreach (ref readonly var u in span)
+            for (var i = 0; i < span.Length; i++)
+            {
+                ref readonly var user = ref span[i];
+                if (!user.IsActive || user.Score < 50)
                 {
-                    if (!u.IsActive || u.Score <= scoreThreshold) continue;
-                    result.Add(u);
+                    continue;
                 }
 
-                // Yalnızca filtrelenmiş küçük küme üzerinde sıralama
-                result.Sort(static (a, b) => b.Score.CompareTo(a.Score));
-                if (result.Count > topN)
-                    result.RemoveRange(topN, result.Count - topN);
+                var insertAt = -1;
+                for (var slot = 0; slot < TopCount; slot++)
+                {
+                    if (user.Score > topScores[slot])
+                    {
+                        insertAt = slot;
+                        break;
+                    }
 
-                return result;
-            });
+                    if (user.Score == topScores[slot] && topIndices[slot] >= 0)
+                    {
+                        ref readonly var existing = ref span[topIndices[slot]];
+                        if (string.CompareOrdinal(user.Name, existing.Name) < 0)
+                        {
+                            insertAt = slot;
+                            break;
+                        }
+                    }
+                }
+
+                if (insertAt < 0)
+                {
+                    continue;
+                }
+
+                for (var shift = TopCount - 1; shift > insertAt; shift--)
+                {
+                    topIndices[shift] = topIndices[shift - 1];
+                    topScores[shift] = topScores[shift - 1];
+                }
+
+                topIndices[insertAt] = i;
+                topScores[insertAt] = user.Score;
+            }
+
+            var result = new List<LinqUserB>(TopCount);
+            for (var i = 0; i < TopCount; i++)
+            {
+                if (topIndices[i] >= 0)
+                {
+                    result.Add(span[topIndices[i]]);
+                }
+            }
+
+            return result;
+        }
+
+        private static List<LinqUserB> CreateUsers()
+        {
+            var users = new List<LinqUserB>(50_000);
+            for (var i = 1; i <= 50_000; i++)
+            {
+                users.Add(new LinqUserB(
+                    i,
+                    $"User {i:D5}",
+                    i % 4 != 0,
+                    (i * 31) % 100));
+            }
+
+            return users;
         }
     }
 
-    public class UserRecordB
-    {
-        public int Id { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public bool IsActive { get; set; }
-        public double Score { get; set; }
-        public DateTime LastLogin { get; set; }
-    }
+    public readonly record struct LinqUserB(int Id, string Name, bool IsActive, int Score);
 }

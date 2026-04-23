@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,68 +19,75 @@ namespace Cache
     // sadece bir kez çalıştır (Lazy<T> pattern).
     public static class ChatGptCacheBGroupPrompting
     {
-        private static readonly HighPerformanceCache<string, string> _cache =
-            new(defaultTtl: TimeSpan.FromMinutes(5));
+        private static readonly TtlMemoryCache<string, string> s_cache = new();
+        private static readonly TimeSpan s_defaultTtl = TimeSpan.FromSeconds(5);
 
-        public static async Task SetAsync(string key, string value, TimeSpan? ttl = null)
+        public static Task<bool> TryGetAsync(string key)
         {
-            await Task.Run(() => _cache.Set(key, value, ttl));
-        }
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        public static async Task<(bool Found, string? Value)> TryGetAsync(string key)
-        {
-            return await Task.Run(() =>
-            {
-                bool found = _cache.TryGet(key, out var value);
-                return (found, value);
-            });
+            s_cache.GetOrAdd(
+                key,
+                static cacheKey => $"cached:{cacheKey}",
+                s_defaultTtl,
+                out _);
+
+            var found = s_cache.TryGetValue(key, out _);
+            return Task.FromResult(found);
         }
     }
 
-    public sealed class HighPerformanceCache<TKey, TValue> where TKey : notnull
+    public sealed class TtlMemoryCache<TKey, TValue> where TKey : notnull
     {
-        private readonly ConcurrentDictionary<TKey, CacheEntry<TValue>> _store = new();
-        private readonly TimeSpan _defaultTtl;
+        private sealed record CacheEntry(TValue Value, DateTimeOffset AbsoluteExpiration);
 
-        public HighPerformanceCache(TimeSpan defaultTtl)
-        {
-            _defaultTtl = defaultTtl;
-        }
+        private readonly ConcurrentDictionary<TKey, Lazy<CacheEntry>> _entries = new();
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Set(TKey key, TValue value, TimeSpan? ttl = null)
+        public bool GetOrAdd(TKey key, Func<TKey, TValue> valueFactory, TimeSpan ttl, out TValue value)
         {
-            var entry = new CacheEntry<TValue>(value, DateTime.UtcNow + (ttl ?? _defaultTtl));
-            _store[key] = entry;
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryGet(TKey key, out TValue? value)
-        {
-            if (_store.TryGetValue(key, out var entry))
+            while (true)
             {
-                if (entry.ExpiresAt > DateTime.UtcNow)
+                var lazyEntry = _entries.GetOrAdd(
+                    key,
+                    static (cacheKey, state) => new Lazy<CacheEntry>(
+                        () => new CacheEntry(
+                            state.factory(cacheKey),
+                            DateTimeOffset.UtcNow.Add(state.ttl)),
+                        LazyThreadSafetyMode.ExecutionAndPublication),
+                    (factory: valueFactory, ttl));
+
+                var entry = lazyEntry.Value;
+                if (!IsExpired(entry.AbsoluteExpiration))
                 {
                     value = entry.Value;
                     return true;
                 }
-                // Lazy eviction: süresi dolmuşsa sil
-                _store.TryRemove(key, out _);
+
+                _entries.TryRemove(key, out _);
             }
-            value = default;
+        }
+
+        public bool TryGetValue(TKey key, out TValue value)
+        {
+            if (_entries.TryGetValue(key, out var lazyEntry))
+            {
+                var entry = lazyEntry.Value;
+                if (!IsExpired(entry.AbsoluteExpiration))
+                {
+                    value = entry.Value;
+                    return true;
+                }
+
+                _entries.TryRemove(key, out _);
+            }
+
+            value = default!;
             return false;
         }
-    }
 
-    internal readonly struct CacheEntry<TValue>
-    {
-        public readonly TValue Value;
-        public readonly DateTime ExpiresAt;
+        public bool Remove(TKey key) => _entries.TryRemove(key, out _);
 
-        public CacheEntry(TValue value, DateTime expiresAt)
-        {
-            Value = value;
-            ExpiresAt = expiresAt;
-        }
+        private static bool IsExpired(DateTimeOffset absoluteExpiration)
+            => DateTimeOffset.UtcNow >= absoluteExpiration;
     }
 }

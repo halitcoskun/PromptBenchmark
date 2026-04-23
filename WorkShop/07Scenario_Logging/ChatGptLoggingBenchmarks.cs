@@ -11,23 +11,23 @@ namespace Logging
     public class Scenario_ChatGptLoggingBenchmarks
     {
         // ───────────────────────────────────────────────────────────────────
-        // GRUP A (KONTROL GRUBU) - Yüzeysel Prompt (string interpolation log)
+        // GRUP A (KONTROL GRUBU) - Yüzeysel Prompt
         // ───────────────────────────────────────────────────────────────────
         [Benchmark(Description = "A Grubu")]
         [BenchmarkCategory("Logging")]
         public async Task GroupA_Action()
         {
-            await ChatGptLoggingAGroupPrompting.ProcessRequestAsync(1001, "/api/users/42");
+            await ChatGptLoggingAGroupPrompting.ProcessRequestAsync(1001, "/api/users/42").ConfigureAwait(false);
         }
 
         // ───────────────────────────────────────────────────────────────────
-        // GRUP B (DENEY GRUBU) - Uzman Prompt (LoggerMessage source gen)
+        // GRUP B (DENEY GRUBU) - Uzman Prompt (LoggerMessage source generation)
         // ───────────────────────────────────────────────────────────────────
         [Benchmark(Description = "B Grubu")]
         [BenchmarkCategory("Logging")]
         public async Task GroupB_Action()
         {
-            await ChatGptLoggingBGroupPrompting.ProcessRequestAsync(1001, "/api/users/42");
+            await ChatGptLoggingBGroupPrompting.ProcessRequestAsync(1001, "/api/users/42").ConfigureAwait(false);
         }
     }
 }

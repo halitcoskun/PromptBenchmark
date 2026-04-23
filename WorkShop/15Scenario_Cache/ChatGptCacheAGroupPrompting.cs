@@ -8,23 +8,35 @@ namespace Cache
     // yapısı oluşturan ve veri okuma/yazma yapan asenkron metotlar yaz.
     public static class ChatGptCacheAGroupPrompting
     {
-        private static readonly Dictionary<string, object> _cache = new();
-
-        public static async Task SetAsync(string key, object value)
+        public static async Task ProcessAsync(string key)
         {
-            await Task.Run(() =>
-            {
-                _cache[key] = value;
-            });
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            var cache = new BasicAsyncCache<string, string>();
+
+            await cache.SetAsync(key, "ChatGpt User Profile").ConfigureAwait(false);
+            _ = await cache.GetAsync(key).ConfigureAwait(false);
+            cache.Remove(key);
+            _ = await cache.GetAsync(key).ConfigureAwait(false);
+        }
+    }
+
+    public sealed class BasicAsyncCache<TKey, TValue> where TKey : notnull
+    {
+        private readonly Dictionary<TKey, TValue> _storage = new();
+
+        public Task SetAsync(TKey key, TValue value)
+        {
+            _storage[key] = value;
+            return Task.CompletedTask;
         }
 
-        public static async Task<object?> GetAsync(string key)
+        public ValueTask<TValue?> GetAsync(TKey key)
         {
-            return await Task.Run(() =>
-            {
-                _cache.TryGetValue(key, out var value);
-                return value;
-            });
+            _storage.TryGetValue(key, out var value);
+            return ValueTask.FromResult<TValue?>(value);
         }
+
+        public bool Remove(TKey key) => _storage.Remove(key);
     }
 }

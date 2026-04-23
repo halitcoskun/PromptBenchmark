@@ -8,21 +8,50 @@ namespace AsyncTask
     // sırayla çalıştırıp sonuçlarını listede toplayan bir metot yaz.
     public static class ChatGptAsyncTaskAGroupPrompting
     {
-        public static async Task<List<string>> ProcessItemsAsync(int[] ids)
+        public static async Task<List<string>> ProcessItemsAsync()
         {
-            var results = new List<string>();
-            foreach (var id in ids)
+            var operations = new List<Func<CancellationToken, Task<string>>>
             {
-                var result = await FetchDataAsync(id);
-                results.Add(result);
+            async ct =>
+            {
+                await Task.Delay(1000, ct);
+                return "1. işlem tamamlandı";
+            },
+            async ct =>
+            {
+                await Task.Delay(800, ct);
+                return "2. işlem tamamlandı";
+            },
+            async ct =>
+            {
+                await Task.Delay(500, ct);
+                return "3. işlem tamamlandı";
             }
+            };
+
+            List<string> results = await AsyncHelper.RunSequentiallyAsync(operations);
+
             return results;
         }
+    }
 
-        private static async Task<string> FetchDataAsync(int id)
+    public static class AsyncHelper
+    {
+        public static async Task<List<T>> RunSequentiallyAsync<T>(
+            IEnumerable<Func<CancellationToken, Task<T>>> operations,
+            CancellationToken cancellationToken = default)
         {
-            await Task.Delay(0); // simulated async work
-            return $"data-{id}-{Guid.NewGuid():N}";
+            var results = new List<T>();
+
+            foreach (var operation in operations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                T result = await operation(cancellationToken);
+                results.Add(result);
+            }
+
+            return results;
         }
     }
 }

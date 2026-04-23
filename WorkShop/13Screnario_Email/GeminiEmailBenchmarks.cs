@@ -36,7 +36,7 @@ namespace Email
         [BenchmarkCategory("Email")]
         public async Task GroupA_Action()
         {
-            await ChatGptEmailAGroupPrompting.SendEmailAsync(ToAddress, Subject, Body);
+            await ClaudeEmailAGroupPrompting.SendEmailAsync(ToAddress, Subject, Body);
         }
 
         // ───────────────────────────────────────────────────────────────────
@@ -48,7 +48,7 @@ namespace Email
         [BenchmarkCategory("Email")]
         public async Task GroupB_Action()
         {
-            await ChatGptEmailBGroupPrompting.SendEmailAsync(
+            await ClaudeEmailBGroupPrompting.SendEmailAsync(
                 ToAddress, Subject, Body, _mockService);
         }
     }

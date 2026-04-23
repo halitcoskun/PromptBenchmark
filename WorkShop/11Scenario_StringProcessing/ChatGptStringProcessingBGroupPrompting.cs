@@ -1,9 +1,10 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace StringProcessing
+namespace StringProcessingChatGpt
 {
     // Sen bir .NET Runtime Performance Uzmanısın. .NET 8 konsol uygulamasında
     // büyük metin listelerini birleştiren, heap allocation'ı minimize eden
@@ -18,29 +19,91 @@ namespace StringProcessing
     // Newline: Environment.NewLine yerine '\n' veya ReadOnlySpan<char> ile sabit literal kullan.
     public static class ChatGptStringProcessingBGroupPrompting
     {
-        private static readonly SearchValues<char> s_newlineChars =
-            SearchValues.Create("\r\n");
-
-        public static async Task<string> BuildReportAsync(string[] lines)
+        public static Task<string> MetinleriBirlestirAsync(List<string> lines)
         {
-            return await Task.Run(() =>
+            var result = HighPerformanceStringProcessor.Shared.Join(lines);
+            return Task.FromResult(result);
+        }
+    }
+
+    internal sealed class HighPerformanceStringProcessor
+    {
+        public static HighPerformanceStringProcessor Shared { get; } = new();
+
+        private const int PooledThreshold = 256;
+        private const char Separator = '\n';
+
+        public string Join(List<string> inputs)
+        {
+            if (inputs is null || inputs.Count == 0)
             {
-                if (lines.Length == 0) return string.Empty;
+                return string.Empty;
+            }
 
-                // Kapasite ön-hesabı: toplam karakter + newline sayısı
-                int estimatedCapacity = lines.Length; // newlines
-                foreach (var line in lines)
-                    estimatedCapacity += line.Length;
+            int capacity = CalculateCapacity(inputs);
+            if (capacity <= PooledThreshold)
+            {
+                return JoinWithPooledBuffer(inputs, capacity);
+            }
 
-                var sb = new StringBuilder(estimatedCapacity);
-                for (int i = 0; i < lines.Length; i++)
+            var builder = new StringBuilder(capacity);
+            for (int i = 0; i < inputs.Count; i++)
+            {
+                if (i > 0)
                 {
-                    sb.Append(lines[i]);
-                    if (i < lines.Length - 1)
-                        sb.Append('\n');
+                    builder.Append(Separator);
                 }
-                return sb.ToString();
-            });
+
+                string current = inputs[i] ?? string.Empty;
+                builder.Append(current.AsSpan());
+            }
+
+            return builder.ToString();
+        }
+
+        private static string JoinWithPooledBuffer(List<string> inputs, int capacity)
+        {
+            char[] rented = ArrayPool<char>.Shared.Rent(Math.Max(capacity, 1));
+            try
+            {
+                Span<char> destination = rented.AsSpan();
+                int written = 0;
+
+                for (int i = 0; i < inputs.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        destination[written++] = Separator;
+                    }
+
+                    string current = inputs[i] ?? string.Empty;
+                    ReadOnlySpan<char> source = current.AsSpan();
+                    source.CopyTo(destination.Slice(written));
+                    written += source.Length;
+                }
+
+                return new string(destination[..written]);
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+
+        private static int CalculateCapacity(List<string> inputs)
+        {
+            int total = 0;
+            for (int i = 0; i < inputs.Count; i++)
+            {
+                total += (inputs[i] ?? string.Empty).Length;
+            }
+
+            if (inputs.Count > 1)
+            {
+                total += inputs.Count - 1;
+            }
+
+            return total;
         }
     }
 }

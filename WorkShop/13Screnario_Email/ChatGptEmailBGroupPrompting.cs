@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Email
+namespace EmailChatGpt
 {
     // Sen bir .NET Enterprise İletişim Mimarısın ve E-posta Sistemi Uzmanısın.
     // .NET 8 konsol uygulaması için kaynak sızıntısı olmayan, yeniden kullanılabilir
@@ -25,82 +25,103 @@ namespace Email
     // için CancellationToken parametresi ekle.
     // HTML Desteği: IsBodyHtml flag'i ile HTML/düz metin modunu kontrol et;
     // her iki formatı da destekle.
-    public interface IEmailService
+    public static class ChatGptEmailBGroupPrompting
+    {
+        public static Task SendEmailAsync(
+            string toAddress,
+            string subject,
+            string body,
+            IEmailService emailService,
+            bool isHtml = true,
+            CancellationToken ct = default)
+        {
+            ArgumentNullException.ThrowIfNull(emailService);
+
+            var message = new EmailMessage(
+                From: "noreply@example.com",
+                To: toAddress,
+                Subject: subject,
+                Body: body,
+                IsBodyHtml: isHtml,
+                Encoding: Encoding.UTF8);
+
+            return emailService.SendAsync(message, ct);
+        }
+    }
+
+    public readonly record struct EmailMessage(
+        string From,
+        string To,
+        string Subject,
+        string Body,
+        bool IsBodyHtml,
+        Encoding Encoding);
+
+    public interface IEmailService : IDisposable
     {
         Task SendAsync(EmailMessage message, CancellationToken ct = default);
     }
 
-    public sealed record EmailMessage(
-        string To,
-        string Subject,
-        string Body,
-        bool IsHtml = false);
-
-    public sealed class SmtpEmailService : IEmailService, IDisposable
+    public sealed class SmtpEmailService : IEmailService
     {
-        private readonly SmtpClient _smtp;
-        private readonly string _fromAddress;
+        private readonly SmtpClient _smtpClient;
+        private readonly SemaphoreSlim _sendLock = new(1, 1);
         private bool _disposed;
 
-        public SmtpEmailService(SmtpEmailOptions options)
+        public SmtpEmailService(string host, int port, string username, string password, bool enableSsl = true)
         {
-            _fromAddress = options.FromAddress;
-            _smtp = new SmtpClient(options.Host, options.Port)
+            _smtpClient = new SmtpClient(host, port)
             {
-                EnableSsl = options.EnableSsl,
-                Credentials = new NetworkCredential(options.Username, options.Password),
+                Credentials = new NetworkCredential(username, password),
+                EnableSsl = enableSsl,
                 DeliveryMethod = SmtpDeliveryMethod.Network,
+                UseDefaultCredentials = false
             };
         }
 
         public async Task SendAsync(EmailMessage message, CancellationToken ct = default)
         {
-            ct.ThrowIfCancellationRequested();
+            ThrowIfDisposed();
 
-            // using — unmanaged kaynaklar kesinlikle serbest bırakılır
-            using var mail = new MailMessage
+            using var mailMessage = new MailMessage(message.From, message.To)
             {
-                From = new MailAddress(_fromAddress),
                 Subject = message.Subject,
                 Body = message.Body,
-                IsBodyHtml = message.IsHtml,
-                SubjectEncoding = Encoding.UTF8,   // Türkçe karakter koruması
-                BodyEncoding = Encoding.UTF8,
+                IsBodyHtml = message.IsBodyHtml,
+                SubjectEncoding = message.Encoding,
+                BodyEncoding = message.Encoding
             };
-            mail.To.Add(message.To);
 
-            await _smtp.SendMailAsync(mail, ct).ConfigureAwait(false);
+            await _sendLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                await _smtpClient.SendMailAsync(mailMessage, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _sendLock.Release();
+            }
         }
 
         public void Dispose()
         {
-            if (_disposed) return;
-            _smtp.Dispose();
+            if (_disposed)
+            {
+                return;
+            }
+
+            _smtpClient.Dispose();
+            _sendLock.Dispose();
             _disposed = true;
+            GC.SuppressFinalize(this);
         }
-    }
 
-    public sealed class SmtpEmailOptions
-    {
-        public string Host { get; set; } = "smtp.example.com";
-        public int Port { get; set; } = 587;
-        public bool EnableSsl { get; set; } = true;
-        public string Username { get; set; } = "user@example.com";
-        public string Password { get; set; } = "password";
-        public string FromAddress { get; set; } = "user@example.com";
-    }
-
-    public static class ChatGptEmailBGroupPrompting
-    {
-        public static async Task SendEmailAsync(
-            string toAddress,
-            string subject,
-            string body,
-            IEmailService emailService,
-            CancellationToken ct = default)
+        private void ThrowIfDisposed()
         {
-            var message = new EmailMessage(toAddress, subject, body, IsHtml: false);
-            await emailService.SendAsync(message, ct).ConfigureAwait(false);
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(SmtpEmailService));
+            }
         }
     }
 }

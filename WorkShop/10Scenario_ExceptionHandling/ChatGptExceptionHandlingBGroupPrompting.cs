@@ -1,9 +1,11 @@
 using System;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ExceptionHandling
+namespace ExceptionHandlingChatGpt
 {
     // Sen bir .NET Enterprise Mimarı ve Resilience Pattern Uzmanısın.
     // .NET 8 konsol uygulaması için üretim ortamına uygun, performans maliyeti
@@ -20,65 +22,83 @@ namespace ExceptionHandling
     // string allocation'dan kaç.
     public static class ChatGptExceptionHandlingBGroupPrompting
     {
-        public static async Task<Result<string>> ProcessOrderAsync(int orderId, CancellationToken ct = default)
+        public static async ValueTask<Result<int>> RunAsync(
+            Func<CancellationToken, ValueTask<int>> action,
+            int requestId,
+            CancellationToken cancellationToken = default)
         {
-            if (orderId <= 0)
-                return Result<string>.Fail(ErrorCode.InvalidInput, "Sipariş ID pozitif olmalıdır.");
+            var validation = ValidateRequest(requestId);
+            if (!validation.IsSuccess)
+            {
+                return validation;
+            }
 
             try
             {
-                var value = await ExecuteOrderAsync(orderId, ct).ConfigureAwait(false);
-                return Result<string>.Ok(value);
+                var value = await action(cancellationToken).ConfigureAwait(false);
+                return Result<int>.Success(value);
             }
-            catch (OperationCanceledException)
+            catch (HttpRequestException)
             {
-                return Result<string>.Fail(ErrorCode.Cancelled, "İşlem iptal edildi.");
+                return Result<int>.Failure(ErrorCode.ExternalDependencyUnavailable);
             }
-            catch (OrderNotFoundException ex)
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.TimedOut)
             {
-                return Result<string>.Fail(ErrorCode.NotFound, ex.Message);
+                return Result<int>.Failure(ErrorCode.Timeout);
             }
-            // Beklenmedik istisnalar yukarı fırlatılır — sessizce yutulmaz
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return Result<int>.Failure(ErrorCode.Cancelled);
+            }
         }
 
-        private static async ValueTask<string> ExecuteOrderAsync(int orderId, CancellationToken ct)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Result<int> ValidateRequest(int requestId)
         {
-            await Task.Yield();
-            ct.ThrowIfCancellationRequested();
-            if (orderId == 999)
-                throw new OrderNotFoundException($"Sipariş bulunamadı: {orderId}");
-            return $"order-{orderId}-ok";
+            return requestId > 0
+                ? Result<int>.Success(requestId)
+                : Result<int>.Failure(ErrorCode.InvalidRequest);
         }
     }
 
-    public enum ErrorCode : byte
+    public enum ErrorCode : ushort
     {
         None = 0,
-        InvalidInput,
-        NotFound,
-        Cancelled,
-        Unexpected
-    }
-
-    public sealed class OrderNotFoundException : Exception
-    {
-        public OrderNotFoundException(string message) : base(message) { }
+        InvalidRequest = 100,
+        ExternalDependencyUnavailable = 200,
+        Timeout = 300,
+        Cancelled = 400
     }
 
     public readonly struct Result<T>
     {
-        public readonly T? Value;
-        public readonly ErrorCode Code;
-        public readonly string? ErrorMessage;
-        public bool IsSuccess => Code == ErrorCode.None;
+        private readonly T? _value;
 
-        private Result(T value) { Value = value; Code = ErrorCode.None; ErrorMessage = null; }
-        private Result(ErrorCode code, string msg) { Value = default; Code = code; ErrorMessage = msg; }
+        private Result(T value)
+        {
+            _value = value;
+            ErrorCode = ErrorCode.None;
+            IsSuccess = true;
+        }
+
+        private Result(ErrorCode errorCode)
+        {
+            _value = default;
+            ErrorCode = errorCode;
+            IsSuccess = false;
+        }
+
+        public bool IsSuccess { get; }
+        public ErrorCode ErrorCode { get; }
+
+        public T Value => IsSuccess
+            ? _value!
+            : throw new InvalidOperationException("Başarısız sonuçtan değer okunamaz.");
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Result<T> Ok(T value) => new(value);
+        public static Result<T> Success(T value) => new(value);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Result<T> Fail(ErrorCode code, string message) => new(code, message);
+        public static Result<T> Failure(ErrorCode errorCode) => new(errorCode);
     }
 }

@@ -22,7 +22,7 @@ namespace Database
     // CancellationToken: Uzun süren sorgular için her async metoda CancellationToken paramtresi ekle.
     // Repository Pattern: Veri erişim kodunu IUserRepository interface'i arkasına al;
     // test edilebilirlik ve mock desteği sağla.
-    public static class ChatGptDatabaseBGroupPrompting
+    public static class ClaudeDatabaseBGroupPrompting
     {
         public static async Task<List<UserEntity>> GetUsersAllAsync(
             IUserRepositorys repository,

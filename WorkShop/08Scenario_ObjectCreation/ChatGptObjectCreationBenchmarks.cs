@@ -1,5 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
+using ObjectCreationChatGpt;
 using System.Threading.Tasks;
 
 namespace ObjectCreation
@@ -21,23 +22,23 @@ namespace ObjectCreation
         }
 
         // ───────────────────────────────────────────────────────────────────
-        // GRUP A (KONTROL GRUBU) - Yüzeysel Prompt (her çağrıda new servis)
+        // GRUP A (KONTROL GRUBU) - Yüzeysel Prompt
         // ───────────────────────────────────────────────────────────────────
         [Benchmark(Description = "A Grubu")]
         [BenchmarkCategory("ObjectCreation")]
         public async Task GroupA_Action()
         {
-            await ChatGptObjectCreationAGroupPrompting.CalculateOrderTotalAsync(_productIds, _quantities);
+            _ = await ChatGptObjectCreationAGroupPrompting.CalculateOrderTotalAsync(_productIds, _quantities).ConfigureAwait(false);
         }
 
         // ───────────────────────────────────────────────────────────────────
-        // GRUP B (DENEY GRUBU) - Uzman Prompt (Singleton DI container)
+        // GRUP B (DENEY GRUBU) - Uzman Prompt (Singleton DI + struct result)
         // ───────────────────────────────────────────────────────────────────
         [Benchmark(Description = "B Grubu")]
         [BenchmarkCategory("ObjectCreation")]
         public async Task GroupB_Action()
         {
-            await ChatGptObjectCreationBGroupPrompting.CalculateOrderTotalAsync(_productIds, _quantities);
+            _ = await ChatGptObjectCreationBGroupPrompting.CalculateOrderTotalAsync(_productIds, _quantities).ConfigureAwait(false);
         }
     }
 }

@@ -9,27 +9,37 @@ namespace Linq
     // sıralayan ve ilk 10 sonucu dönen asenkron bir metot yaz.
     public static class ChatGptLinqAGroupPrompting
     {
-        public static async Task<List<UserRecordA>> GetTopActiveUsersAsync(List<UserRecordA> users)
+        public static async Task<List<LinqUserA>> GetTopActiveUsersAsync()
         {
+            var allUsers = CreateUsers();
+
             return await Task.Run(() =>
             {
-                return users
-                    .Where(u => u.IsActive == true)
-                    .Where(u => u.Score > 50)
+                return allUsers
+                    .Where(u => u.IsActive)
+                    .Where(u => u.Score >= 50)
                     .OrderByDescending(u => u.Score)
-                    .ToList()
+                    .ThenBy(u => u.Name, StringComparer.Ordinal)
                     .Take(10)
                     .ToList();
-            });
+            }).ConfigureAwait(false);
+        }
+
+        private static List<LinqUserA> CreateUsers()
+        {
+            var users = new List<LinqUserA>(200);
+            for (var i = 1; i <= 200; i++)
+            {
+                users.Add(new LinqUserA(
+                    i,
+                    $"User {i:D3}",
+                    i % 3 != 0,
+                    (i * 17) % 100));
+            }
+
+            return users;
         }
     }
 
-    public class UserRecordA
-    {
-        public int Id { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public bool IsActive { get; set; }
-        public double Score { get; set; }
-        public DateTime LastLogin { get; set; }
-    }
+    public sealed record LinqUserA(int Id, string Name, bool IsActive, int Score);
 }

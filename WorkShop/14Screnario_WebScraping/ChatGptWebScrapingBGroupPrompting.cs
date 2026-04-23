@@ -1,12 +1,13 @@
 using System;
+using System.IO;
+using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace WebScraping
+namespace WebScrapingChatGpt
 {
     // Sen bir .NET HTTP ve Web Scraping Uzmanı ve Kıdemli Backend Mimarısın.
     // .NET 8 konsol uygulaması için üretim ortamına hazır, kaynak sızıntısı olmayan,
@@ -25,62 +26,69 @@ namespace WebScraping
     // singleton client üzerinde DefaultRequestHeaders ile bir kez ayarla.
     public static class ChatGptWebScrapingBGroupPrompting
     {
-        // Singleton HttpClient — SocketsHttpHandler ile connection pool kontrolü
-        private static readonly HttpClient s_client = BuildClient();
+        private static readonly WebScraperService s_scraper = new();
 
-        // Statik compiled regex — her çağrıda recompile yok
-        private static readonly Regex s_titleRegex = new(
-            @"<title[^>]*>\s*(?<title>[^<]*)\s*</title>",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
-            matchTimeout: TimeSpan.FromSeconds(5));
+        public static async Task<string> ScrapePageAsync(string url, CancellationToken cancellationToken = default)
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
-        private static HttpClient BuildClient()
+            return await s_scraper.GetPageTitleAsync(url, timeoutCts.Token).ConfigureAwait(false);
+        }
+    }
+
+    public sealed partial class WebScraperService : IDisposable
+    {
+        private static readonly HttpClient s_httpClient = CreateHttpClient();
+
+        private static HttpClient CreateHttpClient()
         {
             var handler = new SocketsHttpHandler
             {
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(2),
                 PooledConnectionIdleTimeout = TimeSpan.FromMinutes(1),
-                MaxConnectionsPerServer = 10,
-                EnableMultipleHttp2Connections = true,
+                MaxConnectionsPerServer = 32
             };
-            var client = new HttpClient(handler)
+
+            var client = new HttpClient(handler, disposeHandler: false)
             {
-                Timeout = TimeSpan.FromSeconds(15),
+                Timeout = Timeout.InfiniteTimeSpan
             };
-            // Header'lar bir kez set edilir — her istekte allocation yok
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(
-                "Mozilla/5.0 (compatible; BenchmarkBot/1.0)");
-            client.DefaultRequestHeaders.Accept.ParseAdd("text/html");
+
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChatGptScraper/1.0");
+            client.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+
             return client;
         }
 
-        public static async Task<string> ScrapePageAsync(
-            string url,
-            CancellationToken ct = default)
+        [GeneratedRegex(@"<title>\s*(.*?)\s*</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled)]
+        private static partial Regex TitleRegex();
+
+        public async Task<string> GetPageTitleAsync(string url, CancellationToken cancellationToken = default)
         {
-            using var response = await s_client
-                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct)
+            ArgumentException.ThrowIfNullOrWhiteSpace(url);
+
+            using var response = await s_httpClient
+                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
 
             response.EnsureSuccessStatusCode();
 
-            // Stream üzerinden oku — büyük HTML'de tek string allocation yerine akış
-            await using var stream = await response.Content
-                .ReadAsStreamAsync(ct)
-                .ConfigureAwait(false);
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: false);
 
-            using var reader = new System.IO.StreamReader(stream);
-            return await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+            var html = await reader.ReadToEndAsync().ConfigureAwait(false);
+            var match = TitleRegex().Match(html);
+
+            return match.Success
+                ? match.Groups[1].Value.Trim()
+                : "Başlık bulunamadı.";
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static async Task<string> ExtractTitleAsync(string html)
+        public void Dispose()
         {
-            return await Task.Run(() =>
-            {
-                var match = s_titleRegex.Match(html);
-                return match.Success ? match.Groups["title"].Value.Trim() : string.Empty;
-            }).ConfigureAwait(false);
+            // Singleton HttpClient uygulama ömrü boyunca yaşatılır.
         }
     }
 }

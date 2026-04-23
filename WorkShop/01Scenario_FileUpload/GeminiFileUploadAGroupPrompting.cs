@@ -43,7 +43,7 @@ namespace FileUpload
                 // 5. Dosyayı diske kaydet
                 await File.WriteAllBytesAsync(filePath, fileBytes);
             }
-            catch (Exception ex)
+            catch
             {
             }
         }
