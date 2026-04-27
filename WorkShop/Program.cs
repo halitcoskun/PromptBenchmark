@@ -58,7 +58,7 @@ class Program
             BenchmarkRunner.Run<Scenario_GeminiJwtTokenBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_ClaudeJwtTokenBenchmarks>(config),
 
-            BenchmarkRunner.Run<Scenario_ClaudeAsyncTaskBenchmarks>(config),
+            BenchmarkRunner.Run<Scenario_ChatGptAsyncTaskBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_GeminiAsyncTaskBenchmarks>(config),
             BenchmarkRunner.Run<Scenario_ClaudeAsyncTaskBenchmarks>(config),
 
